@@ -13,9 +13,9 @@ import win32com.client as win32
 import thermo
 
 
-def Separator(x,T,Ppa,F,zi):
+def SeparatorTP(x,T,Ppa,F,zi):
 
-    #x[0:6], y[6:12], L=x[12], V=x[13]
+    #x[0:6], y[6:12], alfa=x[12]
 
     Tcs = np.array([513.0, 133.0, 304.0, 33.0, 647.3, 191.0])
     Pcs = np.array([81E5, 35E5, 73.8E5, 13.2E5, 221.2E5, 46E5])
@@ -29,17 +29,23 @@ def Separator(x,T,Ppa,F,zi):
     f_iiG = SRK_MIXG.fugacities_g                       # fugacity  for each comp. in mixture [Pa]
     Phi_iG = f_iiG/(Ppa*x[6:12])                        # fugacity coefficients for each comp. in mixture [Pa]
 
+    V = x[12] * F
+    L = F - V
+
     Equilibrium = np.zeros(6)
     Equation = np.zeros(6)
     for i in range(6):
-        Equilibrium[i] = x[i]*Phi_iL[i]-x[i+6]*Phi_iG[i]                # Equilibrio chimico per componente
-        Equation[i] = F*zi[i]-x[12]*x[i]-x[13]*x[i+6]                   # Bilancio materiale per componente
-        i=i+1
+        Equilibrium[i] = x[i] * Phi_iL[i] - x[i + 6] * Phi_iG[i]  # Equilibrio chimico per componente
+        Equation[i] = F * zi[i] - L * x[i] - V * x[i + 6]  # Bilancio materiale per componente
+        i = i + 1
 
-    Stoichio1 = x[0]+x[1]+x[2]+x[3]+x[4]+x[5]-1                         # Stoichiometrica Fase Liquida
-    Stoichio2 = x[6]+x[7]+x[8]+x[9]+x[10]+x[11]-1                       # Stoichiometrica Fase Vapore
+    Ki = Phi_iL/Phi_iG
+    Num = zi*(Ki-1)
+    Den = 1+x[12]*(Ki-1)
+    Ratio = Num/Den
+    RR = np.sum(Num/Den)
 
-    return np.concatenate((Equilibrium, Equation, [Stoichio1], [Stoichio2]))
+    return np.concatenate((Equilibrium, Equation, [RR]))
 
 def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,Cpmix,dTube,U,m_oil,Cpl,Nt,RhoC):
 
@@ -95,7 +101,7 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,Cpmix,dTube
     return np.array([Reactor1, Reactor2, Reactor3, Reactor4, Reactor5, Reactor6, Reactor7, Reactor8, Reactor9])
 
 # Components  [MeOH, CO, CO2, H2, H2O, Me]
-####
+
 ################################################################################
 # INPUT DATA FIRST REACTOR
 
@@ -194,14 +200,16 @@ while tolerance > 0.001:
     T_f1 = 45+273.15                                                    # Flash Temperature [K]
     P_f1 = P_R1[-1]*1E5                                                 # Flash Pressure [Pa]
 
-    FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01,       0.01, 0.06, 0.16, 0.65, 0.01, 0.12,      15,    120])
+    FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01, 0.01, 0.06, 0.16, 0.65, 0.01, 0.12, 0.5])
 
-    root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1,P_f1,F_f1,zi_f1))
+    root = fsolve(SeparatorTP, x0=FirstGuess_f1, args=(T_f1, P_f1, F_f1, zi_f1))
 
     x_f1 = root[0:6]                                                    # Molar Fraction Liquid Phase
     y_f1 = root[6:12]                                                   # Molar Fraction Gas Phase
-    L_f1 = root[12]                                                     # Molar Flow Liquid Phase [kmol/s]
-    V_f1 = root[13]                                                     # Molar Flow Gas Phase [kmol/s]
+    alfa_f1 = root[12]                                                     # Molar Flow Liquid Phase [kmol/s]
+
+    V_f1 = alfa_f1*F_f1
+    L_f1 = F_f1-V_f1
 
     ################################################################################
     # RECYCLE
@@ -218,7 +226,7 @@ while tolerance > 0.001:
 
 ################################################################
 # POST CALCULATION
-
+print(M_R1)
 # PRODUCTION
 
 
