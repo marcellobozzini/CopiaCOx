@@ -95,7 +95,7 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,Cpmix,dTube
     return np.array([Reactor1, Reactor2, Reactor3, Reactor4, Reactor5, Reactor6, Reactor7, Reactor8, Reactor9])
 
 # Components  [MeOH, CO, CO2, H2, H2O, Me]
-
+####
 ################################################################################
 # INPUT DATA FIRST REACTOR
 
