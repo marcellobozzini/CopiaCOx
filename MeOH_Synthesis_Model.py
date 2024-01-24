@@ -58,7 +58,7 @@ def SeparatorTP(x,T,Ppa,F,zi):
 
     return np.concatenate((Equilibrium, Equation, [RR]))
 
-def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell):
+def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell,RhoC):
 
     omega = y[0:6]
     T = y[6]
@@ -92,23 +92,23 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,
     Cpmix = np.sum(Cp*omega)
 
 ##################################################################
-# Kinetic Costant and Rate of reaction
+# Kinetic Costant and Rate of reaction (VBF original)
 
-    kd1 = 6.16e+3 * np.exp(+36696 / R / T)
-    kr1 = 2.4e+14 * np.exp(-21999 / R / T)
+    kd1 = 1.07 * np.exp(+36696 / R / T)
+    kr1 = 4.18e+10 * np.exp(-21999 / R / T)
     k11 = 3453.6
     k12 = 0.499 * np.exp(+17197 / R / T)
     k13 = 6.62e-11 * np.exp(+1.2412e+5 / R / T)
 
-    kd2 = 7.02e+13 * np.exp(-94765 / R / T)
-    kr2 = 6.57e+11 * np.exp(-55080 / R / T)
+    kd2 = 1.22e+10 * np.exp(-94765 / R / T)
+    kr2 = 1.14e+8 * np.exp(-55080 / R / T)
     k21 = 3453.6
     k22 = 0.499 * np.exp(+17197 / R / T)
     k23 = 6.62e-11 * np.exp(+1.2412e+5 / R / T)
 
-    rj = np.array([(kd1*Pi[2]*Pi[3]-kr1*Pi[0]*Pi[4]/Pi[3]**2)/(1+k11*Pi[4]/Pi[3]+k12*Pi[3]**(0.5)+k13*Pi[4])**3 , (kd2 * Pi[2] - kr2 * Pi[1] * Pi[4] / Pi[3]) / (1 + k21 * Pi[4] / Pi[3] + k22 * Pi[3] ** 0.5 + k23 * Pi[4]) ]) /3600
+    rj = np.array([(kd1 * Pi[2] * Pi[3] - kr1 * Pi[0] * Pi[4] / Pi[3] ** 2) / (1 + k11 * Pi[4] / Pi[3] + k12 * Pi[3] ** (0.5) + k13 * Pi[4]) ** 3, (kd2 * Pi[2] - kr2 * Pi[1] * Pi[4] / Pi[3]) / (1 + k21 * Pi[4] / Pi[3] + k22 * Pi[3] ** 0.5 + k23 * Pi[4])]) * RhoC * (1-Epsilon)/1000
 
-################################################################################
+    ################################################################################
 # Equations
     Reactor1 = Epsilon * Aint / m * MW[0] * np.sum(np.multiply(nu[:, 0], np.multiply(Eta, rj)))
     Reactor2 = Epsilon * Aint / m * MW[1] * np.sum(np.multiply(nu[:, 1], np.multiply(Eta, rj)))
@@ -190,7 +190,7 @@ z = np.linspace(0,Length,401)
 m_vap_0 = 0                                                                            # Steam generated
 y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
 
-sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Re_R1,Epsilon,RhoGas_R1,Dp,u_R1,m_R1,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell))
+sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Re_R1,Epsilon,RhoGas_R1,Dp,u_R1,m_R1,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell,RhoC))
 
 omega_R1 = np.zeros( (6,401) )
 omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
