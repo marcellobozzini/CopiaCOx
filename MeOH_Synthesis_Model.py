@@ -58,7 +58,7 @@ def SeparatorTP(x,T,Ppa,F,zi):
 
     return np.concatenate((Equilibrium, Equation, [RR]))
 
-def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell,RhoC):
+def TubularReactor(z,y,Epsilon,Dp,m,Aint,MW,nu,R,DHreact,DynVis,Conduct,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas):
 
     omega = y[0:6]
     T = y[6]
@@ -73,8 +73,22 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,
     yi = ni/ntot                                            # Molar fraction
 
     Pi = P*yi                                               # Partial Pressure
+    Ppa = P * 1E5                                           # Pressure [Pa]
 
     Eta = 1                                                 # Efficiency of reaction
+
+    MWmix = np.sum(yi*MW)                                   # Mixture
+
+    # EOS SRK for estimation of physical properties
+
+    SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=omega, only_g=True)
+    v_V = SRK_MIXV.rho_g                                                        # Gas molar density [mol/m3]
+    RhoGas = v_V / 1000 * MWmix                                                 # Gas mass density [kg/m3]
+
+    VolFlow_R1 = m / RhoGas                                                     # Volumetric flow per tube [m3/s]
+
+    u = VolFlow_R1 / (Aint * Epsilon)                                           # Gas velocity in the tube [m/s]            (BASSA)
+    Re = RhoGas * u * dTube / DynVis                                            # Reynolds number []
 
     # Mixture massive Specific Heat calculation (Shomate Equation)
 
@@ -90,6 +104,19 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,
     Cp = Cp_mol/MW*1000                                         # Mass specific heat per component [J/kgK]]
 
     Cpmix = np.sum(Cp*omega)
+
+    # Heat Transfer Coefficient Calculation
+
+    Pr = Cpmix*DynVis/Conduct
+    Nu = 0.027*Re**0.8*Pr**(1/3)                                                    # Perry 9th ed.
+    h_in = Nu*Conduct/dTube
+
+    h_out = 2000                                                                    # Negligible
+
+    Conduct_wall = 45
+    Thick = 0.00277
+
+    U = 1/(1/h_in+Thick/Conduct_wall)
 
 ##################################################################
 # Kinetic Costant and Rate of reaction (VBF original)
@@ -130,6 +157,9 @@ def TubularReactor(z,y,Re,Epsilon,RhoGas,Dp,u,m,Aint,MW,nu,R,DHreact,dTube,U,Nt,
 nu = np.array([[1, 0, -1, -3, 1, 0],
             [0, 1, -1, -1, 1, 0]])  # CO2toMeOH ; WGS
 MW = np.array([32.04, 28.01, 44.01, 2.016, 18.01528, 16.04])                    # Molecular Molar weight       [kg/kmol]
+Tcs = np.array([513.0, 133.0, 304.0, 33.0, 647.3, 191.0])
+Pcs = np.array([81E5, 35E5, 73.8E5, 13.2E5, 221.2E5, 46E5])
+omegas = np.array([0.559, 0.049, 0.225, -0.22, 0.344, 0.01])
 
 # Reactor Design
 
@@ -141,7 +171,6 @@ Epsilon = 0.387                                                                 
 RhoC = 1170                                                                         # Catalyst density [kg/m3]
 Dp = 6e-3                                                                           # Catalyst particle diameter [m]
 
-U = 500                                                                             # Overall heat transfer coefficient [W/m2K]
 DHvap = 1726.67e+3                                                                  # Mass heat of Vap. [J/kg]
 Pshell = 40                                                                         # BW pressure
 TShell = 250 + 273.15                                                             # Inlet Oil Temperature at first reactor [K]
@@ -155,9 +184,6 @@ FirstGuess_in = np.array([0.2, 0.2, 0.6])
 root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN,COR))
 
 omegain_R1 = np.array([0.00, root[0]*MW[1]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[1]*MW[2]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[2]*MW[3]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), 0.00, 0.00])                   # Inlet mass composition
-
-RhoGas_R1 = 17.5                                                                   # Gas density (Average condition) [kg/m3]
-DynVis_R1 = 1.88e-5                                                                # Dynamic Viscosity (Average condition) [Kg/ms]
 
 Tin_R1 = 250+273.15                                                                # Inlet Temperature [K]
 Pin_R1 = 60                                                                        # Inlet Pressure [Bar]
@@ -174,11 +200,9 @@ DH0f = np.array([-200.66, -110.525, -393.509, 0, -241.818, 1])                  
 Aint = numpy.pi*dTube**2/4                                                          # Tube section [m2]
 
 m_R1 = M_R1/Nt                                                                      # Mass Flowrate per tube [kg/s tube]
-VolFlow_R1 = m_R1/RhoGas_R1                                                         # Volumetric flow per tube [m3/s]
-Visc_R1 = DynVis_R1/RhoGas_R1                                                       # Kinematic viscosity (Average condition) [m2/s]
 
-u_R1 = VolFlow_R1/(Aint*Epsilon)                                                    # Gas velocity in the tube [m/s]            (BASSA)
-Re_R1 = RhoGas_R1*u_R1*dTube/DynVis_R1                                              # Reynolds number []
+Conduct_R1 = 0.13455                                                                # Thermal Conductivity [w/mK]
+DynVis_R1 = 1.84e-5                                                                 # Dynamic Viscosity (Average condition) [Kg/ms]
 
 DHreact = np.sum(np.multiply(nu,DH0f),axis=1).transpose()*10**3                     # Enthalpy of reaction              [kj/kmol]
 
@@ -190,7 +214,7 @@ z = np.linspace(0,Length,401)
 m_vap_0 = 0                                                                            # Steam generated
 y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
 
-sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Re_R1,Epsilon,RhoGas_R1,Dp,u_R1,m_R1,Aint,MW,nu,R,DHreact,dTube,U,Nt,DHvap,TShell,RhoC))
+sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon,Dp,m_R1,Aint,MW,nu,R,DHreact,DynVis_R1,Conduct_R1,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas))
 
 omega_R1 = np.zeros( (6,401) )
 omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
