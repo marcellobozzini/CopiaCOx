@@ -12,6 +12,14 @@ import os
 import win32com.client as win32
 import thermo
 
+
+def GetStagnantThermalCond(x,Epsilon,B2,Kappa,K_gas):
+
+    # x = Stagnant Thermal Conductivity
+
+    Equation = - x/K_gas + (1-np.sqrt((1-Epsilon))) + 2*np.sqrt((1-Epsilon))*x/(1-B2*Kappa**-1)*(B2*(1-Kappa**-1)/(1-B2*Kappa**-1)**2*np.log(Kappa/B2)-(B2-1)/(1-B2*Kappa**-1)+(B2+1)/2)
+
+    return Equation
 def GetMolarFraction(x,SN,COR):
 
     #x[0:2] # CO, CO2, H2
@@ -58,7 +66,7 @@ def SeparatorTP(x,T,Ppa,F,zi):
 
     return np.concatenate((Equilibrium, Equation, [RR]))
 
-def TubularReactor(z,y,Epsilon,Dp,m,Aint,MW,nu,R,DHreact,DynVis,Conduct,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas):
+def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas):
 
     omega = y[0:6]
     T = y[6]
@@ -107,16 +115,39 @@ def TubularReactor(z,y,Epsilon,Dp,m,Aint,MW,nu,R,DHreact,DynVis,Conduct,dTube,Nt
 
     # Heat Transfer Coefficient Calculation
 
-    Pr = Cpmix*DynVis/Conduct
-    Nu = 0.027*Re**0.8*Pr**(1/3)                                                    # Perry 9th ed.
-    h_in = Nu*Conduct/dTube
+    K_cat = 0.21 + 0.00015*T                                                        # Conductivity of solid catalyst pellet
+    Kappa = K_cat/K_gas
+    B2 = 2.5*((1-Epsilon)/Epsilon)**1.11
 
-    h_out = 2000                                                                    # Negligible
+    Root = fsolve(GetStagnantThermalCond, x0=0.015, args=(Epsilon,B2,Kappa,K_gas))   # Effective stagnant thermal conductivity
+    K_r = Root[0]
 
-    Conduct_wall = 45
-    Thick = 0.00277
+    Dpv = Dp*(3*Hp/2/Dp)**(1/3)                                                       # Volume-Equivalent particle diameter
+    Ratio = dTube/Dpv
 
-    U = 1/(1/h_in+Thick/Conduct_wall)
+    Pr = Cpmix*DynVis/K_gas                                                         # Prandtl number
+
+    Pe0 = Re*Pr                                                                     # Peclet number fluid heat transfer
+    Pe00 =8*(2-(1-2/Ratio)**2)                                                      # Peclet number for radial heat transfer
+
+    K_er = K_gas*(K_r/K_gas+Pe0/Pe00)
+
+    Nu_w0 = (1.3+5/Ratio)*(K_r/K_gas)
+    Nu_w = 0.3*Re**0.75*Pr**(1/3)                                                    # Perry 9th ed.
+    Nu_m = 0.054*Re*Pr
+
+    Nu = Nu_w0 + (1/Nu_w+1/Nu_m)**-1
+
+    h_w = Nu*K_gas/dTube
+
+    h_out = 1500                                                                    # Negligible
+
+    K_wall = 15                                                                     # Wall Conductivity (Stainless Steel) [W/mK]
+    Thick = 0.00277                                                                 # Tube Thickness [m]
+
+    Biot = h_w * dTube / 2 / K_wall                                                 # Biot Number
+
+    U = 1/(1/h_w + Thick/K_wall + dTube/2/3/K_er*(Biot+3)/(Biot+4) + 1/h_out)
 
 ##################################################################
 # Kinetic Costant and Rate of reaction (VBF original)
@@ -170,6 +201,7 @@ Length = 9                                                                      
 Epsilon = 0.387                                                                     # Void Fraction
 RhoC = 1170                                                                         # Catalyst density [kg/m3]
 Dp = 6e-3                                                                           # Catalyst particle diameter [m]
+Hp = 4e-3                                                                           # Catalyst particle height [m]
 
 DHvap = 1726.67e+3                                                                  # Mass heat of Vap. [J/kg]
 Pshell = 40                                                                         # BW pressure
@@ -201,7 +233,7 @@ Aint = numpy.pi*dTube**2/4                                                      
 
 m_R1 = M_R1/Nt                                                                      # Mass Flowrate per tube [kg/s tube]
 
-Conduct_R1 = 0.13455                                                                # Thermal Conductivity [w/mK]
+K_gas = 0.13455                                                                # Thermal Conductivity [w/mK]
 DynVis_R1 = 1.84e-5                                                                 # Dynamic Viscosity (Average condition) [Kg/ms]
 
 DHreact = np.sum(np.multiply(nu,DH0f),axis=1).transpose()*10**3                     # Enthalpy of reaction              [kj/kmol]
@@ -214,7 +246,7 @@ z = np.linspace(0,Length,401)
 m_vap_0 = 0                                                                            # Steam generated
 y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
 
-sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon,Dp,m_R1,Aint,MW,nu,R,DHreact,DynVis_R1,Conduct_R1,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas))
+sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon, Dp, Hp, m_R1, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs, omegas))
 
 omega_R1 = np.zeros( (6,401) )
 omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
