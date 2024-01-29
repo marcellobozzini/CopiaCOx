@@ -32,40 +32,6 @@ def GetMolarFraction(x,SN,COR):
 
     return Equation
 
-def SeparatorTP(x,T,Ppa,F,zi):
-
-    #x[0:6], y[6:12], alfa=x[12]
-
-    Tcs = np.array([513.0, 133.0, 304.0, 33.0, 647.3, 191.0])
-    Pcs = np.array([81E5, 35E5, 73.8E5, 13.2E5, 221.2E5, 46E5])
-    omegas = np.array([0.559, 0.049, 0.225, -0.22, 0.344, 0.01])
-
-    SRK_MIXL = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[0:6], only_l=True)
-    f_iiL = SRK_MIXL.fugacities_l                       # fugacity  for each comp. in mixture [Pa]
-    Phi_iL = f_iiL/(Ppa*x[0:6])                         # fugacity coefficients for each comp. in mixture [Pa]
-
-    SRK_MIXG = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[6:12], only_g=True)
-    f_iiG = SRK_MIXG.fugacities_g                       # fugacity  for each comp. in mixture [Pa]
-    Phi_iG = f_iiG/(Ppa*x[6:12])                        # fugacity coefficients for each comp. in mixture [Pa]
-
-    V = x[12] * F
-    L = F - V
-
-    Equilibrium = np.zeros(6)
-    Equation = np.zeros(6)
-    for i in range(6):
-        Equilibrium[i] = x[i] * Phi_iL[i] - x[i + 6] * Phi_iG[i]  # Equilibrio chimico per componente
-        Equation[i] = F * zi[i] - L * x[i] - V * x[i + 6]  # Bilancio materiale per componente
-        i = i + 1
-
-    Ki = Phi_iL/Phi_iG
-    Num = zi*(Ki-1)
-    Den = 1+x[12]*(Ki-1)
-    Ratio = Num/Den
-    RR = np.sum(Num/Den)
-
-    return np.concatenate((Equilibrium, Equation, [RR]))
-
 def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,Nt,DHvap,TShell,RhoC,Tcs,Pcs,omegas):
 
     omega = y[0:6]
@@ -109,9 +75,11 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
     t = T/1000
 
     Cp_mol = A+B*t+C*t**2+D*t**3+E/t**2                         # Molar specific heat per component [kJ/kmolK]
-    Cp = Cp_mol/MW*1000                                         # Mass specific heat per component [J/kgK]]
+    Cp = Cp_mol/MW*1000                                         # Mass specific heat per component [J/kgK]
 
-    Cpmix = np.sum(Cp*omega)
+    Cpmix = np.sum(Cp*omega)                                    # Mixture specific heat [J/kgK]]
+
+    DHreact_T = DHreact + np.sum(nu*(A*(T-298) + B*(T**2-298**2)/2/1000 + C*(T**3-298**3)/3/1000**2 + D*(T**4-298**4)/4/1000**3 - E*(1/T-1/298)*1000**2),1)
 
     # Heat Transfer Coefficient Calculation
 
@@ -174,7 +142,7 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
     Reactor4 = Epsilon * Aint / m * MW[3] * np.sum(np.multiply(nu[:, 3], np.multiply(Eta, rj)))
     Reactor5 = Epsilon * Aint / m * MW[4] * np.sum(np.multiply(nu[:, 4], np.multiply(Eta, rj)))
     Reactor6 = Epsilon * Aint / m * MW[5] * np.sum(np.multiply(nu[:, 5], np.multiply(Eta, rj)))
-    Reactor7 = (np.pi*dTube*U*(TShell-T)+np.sum(np.multiply(-DHreact,np.multiply(Eta,rj)))*10**3*Aint*Epsilon)/m/Cpmix
+    Reactor7 = (np.pi*dTube*U*(TShell-T)+np.sum(np.multiply(-DHreact_T,np.multiply(Eta,rj)))*10**3*Aint*Epsilon)/m/Cpmix
     Reactor8 = (np.pi*dTube*U*(T-TShell)/DHvap*Nt)
     Reactor9 = (-(1.75+150*(1-Epsilon)/Re)*u**2*RhoGas/Dp*(1-Epsilon)/Epsilon**3)*10**(-5)
 
@@ -264,25 +232,6 @@ zi_f1 = Ni_f1 / Ntot_f1                                             # Inlet Mola
 MWmix_f1 = np.sum(np.multiply(zi_f1,MW))                            # Mixture molecular weight
 F_f1 = M_R1/MWmix_f1                                                # Inlet Molar flowrate [kmol/s]
 
-T_f1 = 45+273.15                                                    # Flash Temperature [K]
-P_f1 = P_R1[-1]*1E5                                                 # Flash Pressure [Pa]
-
-FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01, 0.01, 0.06, 0.16, 0.65, 0.01, 0.12, 0.5])
-
-root = fsolve(SeparatorTP, x0=FirstGuess_f1, args=(T_f1, P_f1, F_f1, zi_f1))
-
-x_f1 = root[0:6]                                                    # Molar Fraction Liquid Phase
-y_f1 = root[6:12]                                                   # Molar Fraction Gas Phase
-alfa_f1 = root[12]                                                     # Molar Flow Liquid Phase [kmol/s]
-
-V_f1 = alfa_f1*F_f1
-L_f1 = F_f1-V_f1
-
-################################################################################
-# RECYCLE
-SR = 0.05                                                                       # Split Ratio (to vent)
-F_Rec = V_f1*(1-SR)*y_f1*MW                                                     # Component Mass Flow to be recycled [kg/s]
-
 ################################################################
 # POST CALCULATION
 
@@ -291,7 +240,7 @@ T_R1 = np.array(T_R1)
 Res = np.array([Mii_fi[0], T_R1.max(), T_R1[-1]])
 
 # np.savetxt("prova.csv",Res,delimiter=",")
-print(L_f1)
+print(Mii_fi)
 # PRODUCTION
 
 
