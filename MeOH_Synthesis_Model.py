@@ -211,13 +211,16 @@ TShell = 250 + 273.15                                                           
 
 # Input Streams Definition
 
-M_R1 = 14000/3600                                                                    # Input Mass Flowrate [kg/s]
+N_R1 = 1200                                                                         # Input Molar Flowrate [kmol/h]
 SN = 2                                                                              # Inlet Stoichiometric number
 COR = 0.5                                                                           # Inlet Carbon Oxide Ratio
 FirstGuess_in = np.array([0.2, 0.2, 0.6])
 root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN,COR))
 
-omegain_R1 = np.array([0.00, root[0]*MW[1]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[1]*MW[2]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[2]*MW[3]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), 0.00, 0.00])                   # Inlet mass composition
+MWmix_R1 = root[0] * MW[1] + root[1] * MW[2] + root[2] * MW[3]                                   # Mixture molecular weight
+M_R1 = N_R1 * MWmix_R1 / 3600                                                                 # Input Mass Flowrate [kg/s]
+
+omegain_R1 = np.array([0.00, root[0] * MW[1] / MWmix_R1, root[1] * MW[2] / MWmix_R1, root[2] * MW[3] / MWmix_R1, 0.00, 0.00])                   # Inlet mass composition
 
 Tin_R1 = 250 + 273.15                                                                # Inlet Temperature [K]
 Pin_R1 = 60                                                                        # Inlet Pressure [Bar]
@@ -259,18 +262,16 @@ P_R1 = sol.y[8]
 # REACTOR INLET
 Mi_R1 = M_R1 * omegain_R1 * 3600                                            # Mass flowrate per component [kg/h]
 Ni_R1 = np.divide(Mi_R1, MW)                                        # Molar flowrate per component [kmol/h]
-Ntot_R1 = np.sum(Ni_R1)                                             # Molar flowrate [kmol/h]
-zi_R1 = Ni_R1 / Ntot_R1                                             # Inlet Molar fraction to separator
-MWmix_R1 = np.sum(np.multiply(zi_R1,MW))                            # Mixture molecular weight
-F_R1 = M_R1/MWmix_R1*3600                                                # Inlet Molar flowrate [kmol/h]
+N_R1 = np.sum(Ni_R1)                                             # Molar flowrate [kmol/h]
+zi_R1 = Ni_R1 / N_R1                                             # Inlet Molar fraction to reactor
 
 ################################################################################
 # REACTOR OUTLET
 
 Mi_f1 = M_R1 * omega_R1[:,-1] * 3600                                        # Mass flowrate per component [kg/h]
 Ni_f1 = np.divide(Mi_f1, MW)                                        # Molar flowrate per component [kmol/h]
-Ntot_f1 = np.sum(Ni_f1)                                             # Molar flowrate [kmol/h]
-zi_f1 = Ni_f1 / Ntot_f1                                             # Inlet Molar fraction to separator
+N_f1 = np.sum(Ni_f1)                                             # Molar flowrate [kmol/h]
+zi_f1 = Ni_f1 / N_f1                                             # Inlet Molar fraction to separator
 MWmix_f1 = np.sum(np.multiply(zi_f1,MW))                            # Mixture molecular weight
 F_f1 = M_R1/MWmix_f1*3600                                                # Inlet Molar flowrate [kmol/h]
 
@@ -286,21 +287,31 @@ F_th = Ni_R1 + np.sum(lam*np.transpose(nu),1)
 M_th = F_th*MW
 
 z_eq = F_th/np.sum(F_th)                                                                                              # Molar Fraction Eq. Condition
+omega_eq = M_th/np.sum(M_th)                                                                                          # Mass fraction Eq. condition
 
 ################################################################
 # POST CALCULATION
 
-Conv_R1 = ((Ni_R1[2]-Ni_f1[1])/Ni_R1[2])
+Conv_R1 = (Ni_R1[2]+Ni_R1[1]-Ni_f1[1]-Ni_f1[2])/(Ni_R1[2]+Ni_R1[1])                                                   # COx Conv
 
+Input = np.append([np.array([M_R1*3600, N_R1, SN, COR])], [np.array(zi_R1[0:4])], axis=0)
+Input = np.concatenate((Input, [omegain_R1[0:4]]), axis=0)
 
+Output = np.append([np.array([M_th[0], Mi_f1[0], Conv_R1, T_R1.max() , T_R1[-1]])], [np.array(omega_eq[0:5])], axis=0)
+Output = np.concatenate((Output,[omega_R1[0:5,-1]]), axis=0)
 
-Res = np.array([Mi_f1[0], T_R1.max(), T_R1[-1]])
+Trend = np.append([np.array(T_R1)], [np.array(P_R1)] , axis=0)
 
-# np.savetxt("C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\prova.csv",T_R1,delimiter=",")
+# np.savetxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",T_R1,delimiter=",")
+# prova = np.loadtxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",delimiter=",")
+
 print(Mi_f1)
 # PRODUCTION
 
-
+###
+# Valori di ingresso: Mass_Flow, Molar_Flow, Molar_Fraction, Mass_Fraction, SN, COR
+# valori scalari: Eq_termodinamico_Prod, Eq_termo_Fraz, produzione, Fraz, Conv, T_max, T_end
+# Trend: Temperatura, pressione,
 
 
 
