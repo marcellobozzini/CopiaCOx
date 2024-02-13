@@ -11,6 +11,7 @@ from scipy.optimize import fsolve
 import os
 import win32com.client as win32
 import thermo
+import pickle
 
 
 def GetStagnantThermalCond(x,Epsilon,B2,Kappa,K_gas):
@@ -302,8 +303,17 @@ Output = np.concatenate((Output,[omega_R1[0:5,-1]]), axis=0)
 
 Trend = np.append([np.array(T_R1)], [np.array(P_R1)] , axis=0)
 
-# np.savetxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",T_R1,delimiter=",")
-# prova = np.loadtxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",delimiter=",")
+
+
+###################################################################################
+# STAMPA DEI RISULTATI
+
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Trend", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(Trend,File1)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
 
 print(Mi_f1)
 # PRODUCTION
