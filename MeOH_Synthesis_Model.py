@@ -11,6 +11,7 @@ from scipy.optimize import fsolve
 import os
 import win32com.client as win32
 import thermo
+import pickle
 
 
 def GetStagnantThermalCond(x,Epsilon,B2,Kappa,K_gas):
@@ -85,13 +86,15 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
     MWmix = np.sum(yi*MW)                                   # Mixture
 
     # EOS SRK for estimation of physical properties
+    try:
+        SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=yi)
 
-    SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=yi)
-
-    if SRK_MIXV.phase == "g":
-        v_V = SRK_MIXV.rho_g                                                    # Gas molar density [mol/m3]
-    else:
-        v_V = SRK_MIXV.rho_l                                                    # Gas molar density [mol/m3] for critical Mixtures
+        if SRK_MIXV.phase == "g":
+            v_V = SRK_MIXV.rho_g                                                    # Gas molar density [mol/m3]
+        else:
+            v_V = SRK_MIXV.rho_l                                                    # Gas molar density [mol/m3] for critical Mixtures
+    except:
+        v_V = 1350
 
     RhoGas = v_V / 1000 * MWmix                                                 # Gas mass density [kg/m3]
 
@@ -185,6 +188,33 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
 # Components  [MeOH, CO, CO2, H2, H2O, Me]
 
 ################################################################################
+# SENSITIVITY ANALYSIS SETTING
+StepSN = 80
+StepCOR = 33
+
+SN_0 = 1
+COR_0 = 0.01
+
+M_R1 = np.zeros((StepSN,StepCOR))
+N_R1 = np.zeros((StepSN,StepCOR))
+SN = np.zeros((StepSN,StepCOR))
+COR = np.zeros((StepSN,StepCOR))
+
+M_th_MeOH = np.zeros((StepSN,StepCOR))
+M_f1_MeOH = np.zeros((StepSN,StepCOR))
+Conv_R1 = np.zeros((StepSN,StepCOR))
+Conv_R1_eq = np.zeros((StepSN,StepCOR))
+T_R1_max = np.zeros((StepSN,StepCOR))
+T_R1_end = np.zeros((StepSN,StepCOR))
+omega_eq_MeOH = np.zeros((StepSN,StepCOR))
+omega_R1_MeOH = np.zeros((StepSN,StepCOR))
+
+Lambd1 = np.zeros((StepSN,StepCOR))
+Lambd2 = np.zeros((StepSN,StepCOR))
+Lambd1[0, 0] = 200
+Lambd2[0, 0] = -200
+
+################################################################################
 # INPUT DATA FIRST REACTOR
 
 nu = np.array([[1, 0, -1, -3, 1, 0],
@@ -211,95 +241,207 @@ TShell = 250 + 273.15                                                           
 
 # Input Streams Definition
 
-M_R1 = 14000/3600                                                                    # Input Mass Flowrate [kg/s]
-SN = 2                                                                              # Inlet Stoichiometric number
-COR = 0.5                                                                           # Inlet Carbon Oxide Ratio
-FirstGuess_in = np.array([0.2, 0.2, 0.6])
-root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN,COR))
+for i in range(StepSN):
 
-omegain_R1 = np.array([0.00, root[0]*MW[1]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[1]*MW[2]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), root[2]*MW[3]/(root[0]*MW[1]+root[1]*MW[2]+root[2]*MW[3]), 0.00, 0.00])                   # Inlet mass composition
+    for j in range(StepCOR):
 
-Tin_R1 = 250 + 273.15                                                                # Inlet Temperature [K]
-Pin_R1 = 60                                                                        # Inlet Pressure [Bar]
+        N_R1[i,j] = 1200                                                                         # Input Molar Flowrate [kmol/h]
+        SN[i,j] = SN_0 + 0.05*i                                                                            # Inlet Stoichiometric number
+        COR[i,j] = COR_0 + 0.03*j                                                                           # Inlet Carbon Oxide Ratio
+        FirstGuess_in = np.array([0.2, 0.2, 0.6])
+        root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN[i,j],COR[i,j]))
 
-# Thermodynamic Data
+        MWmix_R1 = root[0] * MW[1] + root[1] * MW[2] + root[2] * MW[3]                                   # Mixture molecular weight
+        M_R1[i,j] = N_R1[i,j] * MWmix_R1 / 3600                                                                 # Input Mass Flowrate [kg/s]
 
-R = 8.314                                                                          # [kj/kmolK]
-DH0f = np.array([-200.66, -110.525, -393.509, 0, -241.818, 1])                     # Enthalpy of formation             [kj/mol]
+        omegain_R1 = np.array([0.00, root[0] * MW[1] / MWmix_R1, root[1] * MW[2] / MWmix_R1, root[2] * MW[3] / MWmix_R1, 0.00, 0.00])                   # Inlet mass composition
 
-################################################################################
-# AUXILIARY CALCULATIONS
+        Tin_R1 = 250 + 273.15                                                                # Inlet Temperature [K]
+        Pin_R1 = 60                                                                        # Inlet Pressure [Bar]
 
-Aint = numpy.pi*dTube**2/4                                                          # Tube section [m2]
+        # Thermodynamic Data
 
-m_R1 = M_R1/Nt                                                                      # Mass Flowrate per tube [kg/s tube]
+        R = 8.314                                                                          # [kj/kmolK]
+        DH0f = np.array([-200.66, -110.525, -393.509, 0, -241.818, 1])                     # Enthalpy of formation             [kj/mol]
 
-K_gas = 0.13455                                                                # Thermal Conductivity [w/mK]
-DynVis_R1 = 1.84e-5                                                                 # Dynamic Viscosity (Average condition) [Kg/ms]
+        ################################################################################
+        # AUXILIARY CALCULATIONS
 
-DHreact = np.sum(np.multiply(nu,DH0f),axis=1).transpose()*10**3                     # Enthalpy of reaction              [kj/kmol]
+        Aint = numpy.pi*dTube**2/4                                                          # Tube section [m2]
 
-################################################################################
-# SOLVER FIRST REACTOR
+        m_R1 = M_R1[i,j]/Nt                                                                      # Mass Flowrate per tube [kg/s tube]
 
-zspan = np.array([0,Length])
-z = np.linspace(0,Length,401)
-m_vap_0 = 0                                                                            # Steam generated
-y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
+        K_gas = 0.13455                                                                # Thermal Conductivity [w/mK]
+        DynVis_R1 = 1.84e-5                                                                 # Dynamic Viscosity (Average condition) [Kg/ms]
 
-sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon, Dp, Hp, m_R1, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs, omegas))
+        DHreact = np.sum(np.multiply(nu,DH0f),axis=1).transpose()*10**3                     # Enthalpy of reaction              [kj/kmol]
 
-omega_R1 = np.zeros( (6,401) )
-omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
-T_R1 = sol.y[6] - 273.15
-mvap = sol.y[7]
-P_R1 = sol.y[8]
+        ################################################################################
+        # SOLVER FIRST REACTOR
 
-################################################################################
-# REACTOR INLET
-Mi_R1 = M_R1 * omegain_R1 * 3600                                            # Mass flowrate per component [kg/h]
-Ni_R1 = np.divide(Mi_R1, MW)                                        # Molar flowrate per component [kmol/h]
-Ntot_R1 = np.sum(Ni_R1)                                             # Molar flowrate [kmol/h]
-zi_R1 = Ni_R1 / Ntot_R1                                             # Inlet Molar fraction to separator
-MWmix_R1 = np.sum(np.multiply(zi_R1,MW))                            # Mixture molecular weight
-F_R1 = M_R1/MWmix_R1*3600                                                # Inlet Molar flowrate [kmol/h]
+        zspan = np.array([0,Length])
+        z = np.linspace(0,Length,401)
+        m_vap_0 = 0                                                                            # Steam generated
+        y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
 
-################################################################################
-# REACTOR OUTLET
+        sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon, Dp, Hp, m_R1, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs, omegas))
 
-Mi_f1 = M_R1 * omega_R1[:,-1] * 3600                                        # Mass flowrate per component [kg/h]
-Ni_f1 = np.divide(Mi_f1, MW)                                        # Molar flowrate per component [kmol/h]
-Ntot_f1 = np.sum(Ni_f1)                                             # Molar flowrate [kmol/h]
-zi_f1 = Ni_f1 / Ntot_f1                                             # Inlet Molar fraction to separator
-MWmix_f1 = np.sum(np.multiply(zi_f1,MW))                            # Mixture molecular weight
-F_f1 = M_R1/MWmix_f1*3600                                                # Inlet Molar flowrate [kmol/h]
+        omega_R1 = np.zeros( (6,401) )
+        omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
+        T_R1 = sol.y[6] - 273.15
+        mvap = sol.y[7]
+        P_R1 = sol.y[8]
 
-################################################################################
-#Thermodynamic Equilibrium
+        T_R1_max[i,j] = T_R1.max()
+        T_R1_end[i,j] = T_R1[-1]
 
-FirstGuess_in = np.array([141 , -120])
-root = fsolve(ThermoEq, x0=FirstGuess_in, args=(Ni_R1,nu,Pin_R1,TShell,R,Tcs,Pcs,omegas))
+        ################################################################################
+        # REACTOR INLET
+        Mi_R1 = M_R1[i,j] * omegain_R1 * 3600                                            # Mass flowrate per component [kg/h]
+        Ni_R1 = np.divide(Mi_R1, MW)                                        # Molar flowrate per component [kmol/h]
+        N_R1[i,j] = np.sum(Ni_R1)                                             # Molar flowrate [kmol/h]
+        zi_R1 = Ni_R1 / N_R1[i,j]                                             # Inlet Molar fraction to reactor
 
-lam = np.array([root[0], root[1]])                                                                                    # Lambda
+        ################################################################################
+        # REACTOR OUTLET
 
-F_th = Ni_R1 + np.sum(lam*np.transpose(nu),1)
-M_th = F_th*MW
+        Mi_f1 = M_R1[i,j] * omega_R1[:,-1] * 3600                                        # Mass flowrate per component [kg/h]
+        Ni_f1 = np.divide(Mi_f1, MW)                                        # Molar flowrate per component [kmol/h]
+        N_f1 = np.sum(Ni_f1)                                             # Molar flowrate [kmol/h]
+        zi_f1 = Ni_f1 / N_f1                                             # Inlet Molar fraction to separator
+        MWmix_f1 = np.sum(np.multiply(zi_f1,MW))                            # Mixture molecular weight
+        F_f1 = M_R1/MWmix_f1*3600                                                # Inlet Molar flowrate [kmol/h]
 
-z_eq = F_th/np.sum(F_th)                                                                                              # Molar Fraction Eq. Condition
+        M_f1_MeOH[i,j] = Mi_f1[0]
+        omega_R1_MeOH[i,j] = omega_R1[0,-1]
 
-################################################################
-# POST CALCULATION
+        ################################################################################
+        #Thermodynamic Equilibrium
 
-Conv_R1 = ((Ni_R1[2]-Ni_f1[1])/Ni_R1[2])
+        if i >= 0 and j > 0:
+            FirstGuess_in = np.array([Lambd1[i,j-1] , Lambd2[i,j-1]])
+        elif i>0 and j == 0:
+            FirstGuess_in = np.array([Lambd1[i-1,j] , Lambd2[i-1,j]])
+        # elif i==0 and j>0:
+        #     FirstGuess_in = np.array([Lambd1[i,j-1] , Lambd2[i,j-1]])
+        else:
+            FirstGuess_in = np.array([Lambd1[0,0] , Lambd2[0,0]])
+
+        root = fsolve(ThermoEq, x0=FirstGuess_in, args=(Ni_R1,nu,Pin_R1,TShell,R,Tcs,Pcs,omegas))
+
+        lam = np.array([root[0], root[1]])                                                                                    # Lambda
+        Lambd1[i,j] = lam[0]
+        Lambd2[i,j] = lam[1]
+
+
+        Fi_th = Ni_R1 + np.sum(lam * np.transpose(nu), 1)                                                                         # Molar flow at equilibrium [kmol/h]
+        M_th = Fi_th * MW
+        M_th_MeOH[i,j] = M_th[0]
+
+        z_eq = Fi_th / np.sum(Fi_th)                                                                                              # Molar Fraction Eq. Condition
+        omega_eq = M_th/np.sum(M_th)                                                                                          # Mass fraction Eq. condition
+        omega_eq_MeOH[i,j] = omega_eq[0]
+
+        ################################################################
+        # POST CALCULATION
+        Conv_R1_eq[i,j] = (Ni_R1[2]+Ni_R1[1]-Fi_th[2]-Fi_th[1])/(Ni_R1[2]+Ni_R1[1])                                                # COx Conv at eq.
+        Conv_R1[i,j] = (Ni_R1[2]+Ni_R1[1]-Ni_f1[1]-Ni_f1[2])/(Ni_R1[2]+Ni_R1[1])                                                   # COx Conv
+
+        print('StepSN=' + str(i) + '\nStepCOR=' + str(j))
 
 
 
-Res = np.array([Mi_f1[0], T_R1.max(), T_R1[-1]])
+# Input = np.append([np.array([M_R1*3600, N_R1, SN, COR])], [np.array(zi_R1[0:4])], axis=0)
+# Input = np.concatenate((Input, [omegain_R1[0:4]]), axis=0)
+#
+# Output = np.append([np.array([M_th[0], Mi_f1[0], Conv_R1, T_R1.max() , T_R1[-1]])], [np.array(omega_eq[0:5])], axis=0)
+# Output = np.concatenate((Output,[omega_R1[0:5,-1]]), axis=0)
+#
+# Trend = np.append([np.array(T_R1)], [np.array(P_R1)] , axis=0)
 
-# np.savetxt("C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\prova.csv",T_R1,delimiter=",")
-print(Mi_f1)
-# PRODUCTION
+###################################################################################
+# STAMPA DEI RISULTATI
 
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_R1", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(M_R1,File1)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\N_R1", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(N_R1,File2)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File2.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\SN", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(SN,File3)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File3.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\COR", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(COR,File4)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File4.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_th_MeOH", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(M_th_MeOH,File5)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File5.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_f1_MeOH", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(M_f1_MeOH,File6)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File6.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(Conv_R1,File7)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File7.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1_eq", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(Conv_R1_eq,File8)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File8.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_max", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(T_R1_max,File9)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File9.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_end", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(T_R1_end,File10)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File10.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_eq_MeOH", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(omega_eq_MeOH,File11)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File11.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_R1_MeOH", 'wb')                # Crea File
+# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+pickle.dump(omega_R1_MeOH,File12)                                                                                                                        # Stampa i dati nel file
+# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File12.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+# np.savetxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",T_R1,delimiter=",")
+# prova = np.loadtxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",delimiter=",")
+
+
+###
+# Valori di ingresso: Mass_Flow, Molar_Flow, Molar_Fraction, Mass_Fraction, SN, COR
+# valori scalari: Eq_termodinamico_Prod, Eq_termo_Fraz, produzione, Fraz, Conv, T_max, T_end
+# Trend: Temperatura, pressione,
 
 
 
