@@ -86,13 +86,15 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
     MWmix = np.sum(yi*MW)                                   # Mixture
 
     # EOS SRK for estimation of physical properties
+    try:
+        SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=yi)
 
-    SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=yi)
-
-    if SRK_MIXV.phase == "g":
-        v_V = SRK_MIXV.rho_g                                                    # Gas molar density [mol/m3]
-    else:
-        v_V = SRK_MIXV.rho_l                                                    # Gas molar density [mol/m3] for critical Mixtures
+        if SRK_MIXV.phase == "g":
+            v_V = SRK_MIXV.rho_g                                                    # Gas molar density [mol/m3]
+        else:
+            v_V = SRK_MIXV.rho_l                                                    # Gas molar density [mol/m3] for critical Mixtures
+    except:
+        v_V = 1350
 
     RhoGas = v_V / 1000 * MWmix                                                 # Gas mass density [kg/m3]
 
@@ -186,8 +188,6 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
 # Components  [MeOH, CO, CO2, H2, H2O, Me]
 
 ################################################################################
-# INPUT DATA FIRST REACTOR
-
 nu = np.array([[1, 0, -1, -3, 1, 0],
             [0, 1, -1, -1, 1, 0]])  # CO2toMeOH ; WGS
 MW = np.array([32.04, 28.01, 44.01, 2.016, 18.01528, 16.04])                    # Molecular Molar weight       [kg/kmol]
@@ -295,6 +295,7 @@ omega_eq = M_th/np.sum(M_th)                                                    
 
 Conv_R1 = (Ni_R1[2]+Ni_R1[1]-Ni_f1[1]-Ni_f1[2])/(Ni_R1[2]+Ni_R1[1])                                                   # COx Conv
 
+
 Input = np.append([np.array([M_R1*3600, N_R1, SN, COR])], [np.array(zi_R1[0:4])], axis=0)
 Input = np.concatenate((Input, [omegain_R1[0:4]]), axis=0)
 
@@ -303,20 +304,24 @@ Output = np.concatenate((Output,[omega_R1[0:5,-1]]), axis=0)
 
 Trend = np.append([np.array(T_R1)], [np.array(P_R1)] , axis=0)
 
-
-
 ###################################################################################
 # STAMPA DEI RISULTATI
 
-File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Trend", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
-pickle.dump(Trend,File1)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\1_CASO BASE\Input", 'wb')                # Crea File
+pickle.dump(Input,File1)                                                                                                                        # Stampa i dati nel file
 File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
+File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\1_CASO BASE\Output", 'wb')                # Crea File
+pickle.dump(Output,File2)                                                                                                                        # Stampa i dati nel file
+File2.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-print(Mi_f1)
-# PRODUCTION
+File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\1_CASO BASE\Trend", 'wb')                # Crea File
+pickle.dump(Trend,File3)                                                                                                                        # Stampa i dati nel file
+File3.close()                                                                                                                                   # Chiude il file (necessario per salvare)
+
+# np.savetxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",T_R1,delimiter=",")
+# prova = np.loadtxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",delimiter=",")
+
 
 ###
 # Valori di ingresso: Mass_Flow, Molar_Flow, Molar_Fraction, Mass_Fraction, SN, COR
