@@ -16,51 +16,51 @@ import pickle
 ###################################################################################
 # STAMPA DEI RISULTATI
 
-File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_R1", 'rb')              # Legge File
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_R1", 'rb')              # Legge File
 M_R1 = pickle.load(File1)*3600                                                                                                                    # Legge i dati dal file
 File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\N_R1", 'rb')              # Legge File
+File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\N_R1", 'rb')              # Legge File
 N_R1 = pickle.load(File2)                                                                                                                     # Legge i dati dal file
 File2.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\SN", 'rb')                # Crea File
+File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\SN", 'rb')                # Crea File
 SN = pickle.load(File3)                                                                                                                     # Legge i dati dal file
 File3.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\COR", 'rb')                # Crea File
+File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\COR", 'rb')                # Crea File
 COR = pickle.load(File4)                                                                                                                     # Legge i dati dal file
 File4.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_th_MeOH", 'rb')                # Crea File
+File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_th_MeOH", 'rb')                # Crea File
 M_th_MeOH = pickle.load(File5)                                                                                                                     # Legge i dati dal file
 File5.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_f1_MeOH", 'rb')                # Crea File
+File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_f1_MeOH", 'rb')                # Crea File
 M_f1_MeOH = pickle.load(File6)                                                                                                                     # Legge i dati dal file
 File6.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1", 'rb')                # Crea File
+File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\Conv_R1", 'rb')                # Crea File
 Conv_R1 = pickle.load(File7)                                                                                                                     # Legge i dati dal file
 File7.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1_eq", 'rb')                # Crea File
+File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\Conv_R1_eq", 'rb')                # Crea File
 Conv_R1_eq = pickle.load(File8)                                                                                                                     # Legge i dati dal file
 File8.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_max", 'rb')                # Crea File
+File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\T_R1_max", 'rb')                # Crea File
 T_R1_max = pickle.load(File9)                                                                                                                     # Legge i dati dal file
 File9.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_end", 'rb')                # Crea File
+File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\T_R1_end", 'rb')                # Crea File
 T_R1_end = pickle.load(File10)                                                                                                                     # Legge i dati dal file
 File10.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_eq_MeOH", 'rb')                # Crea File
+File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\omega_eq_MeOH", 'rb')                # Crea File
 omega_eq_MeOH = pickle.load(File11)                                                                                                                     # Legge i dati dal file
 File11.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_R1_MeOH", 'rb')                # Crea File
+File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\omega_R1_MeOH", 'rb')                # Crea File
 omega_R1_MeOH = pickle.load(File12)                                                                                                                     # Legge i dati dal file
 File12.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
