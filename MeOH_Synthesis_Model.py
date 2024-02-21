@@ -216,8 +216,8 @@ omega_R1_MeOH = np.zeros((StepSN,StepCOR))
 
 Lambd1 = np.zeros((StepSN,StepCOR))
 Lambd2 = np.zeros((StepSN,StepCOR))
-Lambd1[0, 0] = 400
-Lambd2[0, 0] = -400
+Lambd1[0, 0] = 600
+Lambd2[0, 0] = -600
 
 ################################################################################
 # INPUT DATA FIRST REACTOR
@@ -250,7 +250,7 @@ for i in range(StepSN):
 
     for j in range(StepCOR):
 
-        N_R1[i,j] = 2400                                                                         # Input Molar Flowrate [kmol/h]
+        N_R1[i,j] = 3600                                                                         # Input Molar Flowrate [kmol/h]
         SN[i,j] = SN_0 + 0.05*i                                                                            # Inlet Stoichiometric number
         COR[i,j] = COR_0 + 0.03*j                                                                           # Inlet Carbon Oxide Ratio
 
@@ -372,51 +372,51 @@ for i in range(StepSN):
 ###################################################################################
 # STAMPA DEI RISULTATI
 
-File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_R1", 'wb')                # Crea File
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\M_R1", 'wb')                # Crea File
 pickle.dump(M_R1,File1)                                                                                                                        # Stampa i dati nel file
 File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\N_R1", 'wb')                # Crea File
+File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\N_R1", 'wb')                # Crea File
 pickle.dump(N_R1,File2)                                                                                                                        # Stampa i dati nel file
 File2.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\SN", 'wb')                # Crea File
+File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\SN", 'wb')                # Crea File
 pickle.dump(SN,File3)                                                                                                                        # Stampa i dati nel file
 File3.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\COR", 'wb')                # Crea File
+File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\COR", 'wb')                # Crea File
 pickle.dump(COR,File4)                                                                                                                        # Stampa i dati nel file
 File4.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_th_MeOH", 'wb')                # Crea File
+File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\M_th_MeOH", 'wb')                # Crea File
 pickle.dump(M_th_MeOH,File5)                                                                                                                        # Stampa i dati nel file
 File5.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\M_f1_MeOH", 'wb')                # Crea File
+File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\M_f1_MeOH", 'wb')                # Crea File
 pickle.dump(M_f1_MeOH,File6)                                                                                                                        # Stampa i dati nel file
 File6.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\Conv_R1", 'wb')                # Crea File
+File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\Conv_R1", 'wb')                # Crea File
 pickle.dump(Conv_R1,File7)                                                                                                                        # Stampa i dati nel file
 File7.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\Conv_R1_eq", 'wb')                # Crea File
+File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\Conv_R1_eq", 'wb')                # Crea File
 pickle.dump(Conv_R1_eq,File8)                                                                                                                        # Stampa i dati nel file
 File8.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\T_R1_max", 'wb')                # Crea File
+File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\T_R1_max", 'wb')                # Crea File
 pickle.dump(T_R1_max,File9)                                                                                                                        # Stampa i dati nel file
 File9.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\T_R1_end", 'wb')                # Crea File
+File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\T_R1_end", 'wb')                # Crea File
 pickle.dump(T_R1_end,File10)                                                                                                                        # Stampa i dati nel file
 File10.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\omega_eq_MeOH", 'wb')                # Crea File
+File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\omega_eq_MeOH", 'wb')                # Crea File
 pickle.dump(omega_eq_MeOH,File11)                                                                                                                        # Stampa i dati nel file
 File11.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\20000_GHSV\omega_R1_MeOH", 'wb')                # Crea File
+File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\30000_GHSV\omega_R1_MeOH", 'wb')                # Crea File
 pickle.dump(omega_R1_MeOH,File12)                                                                                                                        # Stampa i dati nel file
 File12.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
