@@ -42,23 +42,28 @@ def ThermoEq(x,Fi,nu,P,Teq,R,Tcs,Pcs,omegas):
 
     z = (Fi + np.sum(x*np.transpose(nu),1))/np.sum(Fi + np.sum(x*np.transpose(nu),1))                                   # Molar Fraction Eq. Condition
 
-    SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(Teq), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=z)
+    A = np.array([-201860.000000000, -111408.000000000, -393437.687500000, 0, -241215.796875000, -77195.6328125000])
+    B = np.array([125.416000366211, -89.5086593627930, -3.46147894859314, 0, 43.4085617065430, 87.7374801635742])
+    C = np.array([2.03450005501509e-002, 9.74145019426942e-004, 1.02245097514242e-003, 0, 4.95832785964012e-003,
+                  8.59465822577477e-003])
 
-    if SRK_MIXV.phase == "g":
-        f_i = SRK_MIXV.fugacities_g*10**-5                                                 # fugacity for each comp. in mixture [Bar]
-    else:
-        f_i = SRK_MIXV.fugacities_l*10**-5                                                 # fugacity for each comp. in mixture [Bar]
+    DGof = A + B * Teq + C * Teq ** 2  # Molar Gibbs Free energy per component [kJ/kmol], DA HYSYS
+    DGreact = np.sum(DGof * nu, 1)  # Gibbs free energy of reaction [kJ/kmol]]
 
-    Keq2 = np.prod(f_i**nu,1)
+    Keq = np.exp(-DGreact / R / Teq)  # Equilibrium constant at Teq
 
-    A = np.array([-201860.000000000,     -111408.000000000,          -393437.687500000,          0,  -241215.796875000,          -77195.6328125000])
-    B = np.array([125.416000366211,      -89.5086593627930,          -3.46147894859314,          0,   43.4085617065430,           87.7374801635742])
-    C = np.array([2.03450005501509e-002,  9.74145019426942e-004,      1.02245097514242e-003,     0,   4.95832785964012e-003,      8.59465822577477e-003])
+    try:
+        SRK_MIXV = thermo.eos_mix.SRKMIX(T=np.abs(Teq), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=z)
 
-    DGof = A + B * Teq + C * Teq ** 2                                       # Molar Gibbs Free energy per component [kJ/kmol], DA HYSYS
-    DGreact = np.sum(DGof * nu,1)                                           # Gibbs free energy of reaction [kJ/kmol]]
+        if SRK_MIXV.phase == "g":
+            f_i = SRK_MIXV.fugacities_g*10**-5                                                 # fugacity for each comp. in mixture [Bar]
+        else:
+            f_i = SRK_MIXV.fugacities_l*10**-5                                                 # fugacity for each comp. in mixture [Bar]
 
-    Keq = np.exp(-DGreact/R/Teq)                                            # Equilibrium constant at Teq
+        Keq2 = np.prod(f_i**nu,1)
+
+    except:
+        Keq2 = Keq
 
     Equation = Keq2 - Keq
 
@@ -189,8 +194,8 @@ def TubularReactor(z,y,Epsilon,Dp,Hp,m,Aint,MW,nu,R,DHreact,DynVis,K_gas,dTube,N
 
 ################################################################################
 # SENSITIVITY ANALYSIS SETTING
-StepSN = 80
-StepCOR = 33
+StepSN = 81
+StepCOR = 34
 
 SN_0 = 1
 COR_0 = 0.01
@@ -211,8 +216,8 @@ omega_R1_MeOH = np.zeros((StepSN,StepCOR))
 
 Lambd1 = np.zeros((StepSN,StepCOR))
 Lambd2 = np.zeros((StepSN,StepCOR))
-Lambd1[0, 0] = 200
-Lambd2[0, 0] = -200
+Lambd1[0, 0] = 100
+Lambd2[0, 0] = -100
 
 ################################################################################
 # INPUT DATA FIRST REACTOR
@@ -245,10 +250,16 @@ for i in range(StepSN):
 
     for j in range(StepCOR):
 
-        N_R1[i,j] = 1200                                                                         # Input Molar Flowrate [kmol/h]
+        N_R1[i,j] = 600                                                                         # Input Molar Flowrate [kmol/h]
         SN[i,j] = SN_0 + 0.05*i                                                                            # Inlet Stoichiometric number
         COR[i,j] = COR_0 + 0.03*j                                                                           # Inlet Carbon Oxide Ratio
-        FirstGuess_in = np.array([0.2, 0.2, 0.6])
+
+        if i > 0 and j > 0:
+            FirstGuess_in = np.array([root[0] , root[1], root[2]])
+        else:
+            FirstGuess_in = np.array([0.24, 0.21, 0.65])
+
+        # FirstGuess_in = np.array([0.24, 0.21, 0.65])
         root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN[i,j],COR[i,j]))
 
         MWmix_R1 = root[0] * MW[1] + root[1] * MW[2] + root[2] * MW[3]                                   # Mixture molecular weight
@@ -318,18 +329,18 @@ for i in range(StepSN):
         ################################################################################
         #Thermodynamic Equilibrium
 
-        if i >= 0 and j > 0:
-            FirstGuess_in = np.array([Lambd1[i,j-1] , Lambd2[i,j-1]])
+        if i > 0 and j > 0:
+            FirstGuess_in = np.array([Lambd1[i-1,j] , Lambd2[i-1,j]])
         elif i>0 and j == 0:
             FirstGuess_in = np.array([Lambd1[i-1,j] , Lambd2[i-1,j]])
-        # elif i==0 and j>0:
-        #     FirstGuess_in = np.array([Lambd1[i,j-1] , Lambd2[i,j-1]])
+        elif i==0 and j>0:
+            FirstGuess_in = np.array([Lambd1[i,j-1] , Lambd2[i,j-1]])
         else:
             FirstGuess_in = np.array([Lambd1[0,0] , Lambd2[0,0]])
 
-        root = fsolve(ThermoEq, x0=FirstGuess_in, args=(Ni_R1,nu,Pin_R1,TShell,R,Tcs,Pcs,omegas))
+        root2 = fsolve(ThermoEq, x0=FirstGuess_in, args=(Ni_R1,nu,Pin_R1,TShell,R,Tcs,Pcs,omegas))
 
-        lam = np.array([root[0], root[1]])                                                                                    # Lambda
+        lam = np.array([root2[0], root2[1]])                                                                                    # Lambda
         Lambd1[i,j] = lam[0]
         Lambd2[i,j] = lam[1]
 
@@ -362,76 +373,52 @@ for i in range(StepSN):
 ###################################################################################
 # STAMPA DEI RISULTATI
 
-File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_R1", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\M_R1", 'wb')                # Crea File
 pickle.dump(M_R1,File1)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File1.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\N_R1", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File2 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\N_R1", 'wb')                # Crea File
 pickle.dump(N_R1,File2)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File2.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\SN", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File3 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\SN", 'wb')                # Crea File
 pickle.dump(SN,File3)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File3.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\COR", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File4 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\COR", 'wb')                # Crea File
 pickle.dump(COR,File4)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File4.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_th_MeOH", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File5 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\M_th_MeOH", 'wb')                # Crea File
 pickle.dump(M_th_MeOH,File5)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File5.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\M_f1_MeOH", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File6 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\M_f1_MeOH", 'wb')                # Crea File
 pickle.dump(M_f1_MeOH,File6)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File6.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File7 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\Conv_R1", 'wb')                # Crea File
 pickle.dump(Conv_R1,File7)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File7.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\Conv_R1_eq", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File8 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\Conv_R1_eq", 'wb')                # Crea File
 pickle.dump(Conv_R1_eq,File8)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File8.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_max", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File9 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\T_R1_max", 'wb')                # Crea File
 pickle.dump(T_R1_max,File9)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File9.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\T_R1_end", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File10 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\T_R1_end", 'wb')                # Crea File
 pickle.dump(T_R1_end,File10)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File10.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_eq_MeOH", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File11 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\omega_eq_MeOH", 'wb')                # Crea File
 pickle.dump(omega_eq_MeOH,File11)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File11.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
-File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\10000_GHSV\omega_R1_MeOH", 'wb')                # Crea File
-# File1 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\input", 'rb')              # Legge File
+File12 = open(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\2_SN_COR\5000_GHSV\omega_R1_MeOH", 'wb')                # Crea File
 pickle.dump(omega_R1_MeOH,File12)                                                                                                                        # Stampa i dati nel file
-# data = pickle.load(File1)                                                                                                                     # Legge i dati dal file
 File12.close()                                                                                                                                   # Chiude il file (necessario per salvare)
 
 # np.savetxt(r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\CASO BASE\Input.csv",T_R1,delimiter=",")
