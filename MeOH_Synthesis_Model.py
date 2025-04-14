@@ -11,6 +11,7 @@ from scipy.optimize import fsolve
 import os
 import win32com.client as win32
 import thermo
+import pandas as pd
 
 
 def GetStagnantThermalCond(x,Epsilon,B2,Kappa,K_gas):
@@ -40,12 +41,24 @@ def Separator(x, T, Ppa, F, zi):
     omegas = np.array([0.559, 0.049, 0.225, -0.22, 0.344, 0.01])
 
     SRK_MIXL = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[0:6], only_l=True)
-    f_iiL = SRK_MIXL.fugacities_l  # fugacity  for each comp. in mixture [Pa]
-    Phi_iL = f_iiL / (Ppa * x[0:6])  # fugacity coefficients for each comp. in mixture [Pa]
+    try:
+        f_iiL = SRK_MIXL.fugacities_l  # fugacity  for each comp. in mixture [Pa]
+        Phi_iL = f_iiL / (Ppa * x[0:6])  # fugacity coefficients for each comp. in mixture [Pa]
+    except:
+        Phi_iL = np.array([0.006,215,3.3,333,0.0034,45.097])
+        print("pausa")
 
     SRK_MIXG = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[6:12], only_g=True)
-    f_iiG = SRK_MIXG.fugacities_g  # fugacity  for each comp. in mixture [Pa]
-    Phi_iG = f_iiG / (Ppa * x[6:12])  # fugacity coefficients for each comp. in mixture [Pa]
+    try:
+        f_iiG = SRK_MIXG.fugacities_g
+        Phi_iG = f_iiG / (Ppa * x[6:12])  # fugacity coefficients for each comp. in mixture [Pa]# fugacity  for each comp. in mixture [Pa]
+    except:
+        # Ppa = Ppa*0.5                  # Fattore per non cadere il miscela critica (tanto idrogeno alta pressione), correzione molto piccola
+        # SRK_MIXG = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[6:12], only_g=True)
+        # f_iiG = SRK_MIXG.fugacities_g
+        # Phi_iG = f_iiG / (Ppa * x[6:12])
+        # print("pausa")
+        Phi_iG = np.array([0.673,1.00,0.869,1.0498,0.7189,0.9446])
 
     V = x[12] * F
     L = F - V
@@ -240,7 +253,8 @@ omegas = np.array([0.559, 0.049, 0.225, -0.22, 0.344, 0.01])
 
 Nt = 540                                                                             # Number of tubes
 dTube = 4.272e-2                                                                    # Tube diameter [m], 1.5in
-Length = 6                                                                               # Length of the reactor [m]
+Length1 = 0.2                                                                         # Length of the reactor [m]
+Length2 = 0.2
 
 Epsilon = 0.387                                                                     # Void Fraction
 RhoC = 1170                                                                         # Catalyst density [kg/m3]
@@ -289,91 +303,201 @@ DynVis_R1 = 1.84e-5                                                             
 
 DHreact = np.sum(np.multiply(nu,DH0f),axis=1).transpose()*10**3                     # Enthalpy of reaction              [kj/kmol]
 
-################################################################################
-# SOLVER FIRST REACTOR
+###############################################################################
+# Loop per volume del primo reattore
+StepV = 11
+StepV2 = 11
+Length0 = Length1
+Length02 = Length2
 
-Tolerance = 1000
+L1 = np.zeros((StepV))
+L2 = np.zeros((StepV2))
+STY = np.zeros((StepV, StepV2))
+Conv = np.zeros((StepV, StepV2))
+SNin = np.zeros((StepV, StepV2))
+CORin = np.zeros((StepV, StepV2))
 
-while Tolerance > 1:
+for i in range(StepV):
 
-    m_R1 = M_R1 / Nt
+    Length1 = Length0 + 0.4 * i
+    L1[i] = Length0 + 0.4 * i
 
-    zspan = np.array([0,Length])
-    z = np.linspace(0,Length,401)
-    m_vap_0 = 0                                                                            # Steam generated
-    y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
-
-    sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z, args=(Epsilon, Dp, Hp, m_R1, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs, omegas))
-
-    omega_R1 = np.zeros( (6,401) )
-    omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
-    T_R1 = sol.y[6] - 273.15
-    mvap = sol.y[7]
-    P_R1 = sol.y[8]
-
-###################################################################################
-    # REACTOR OUTLET
-
-    Mi_f1 = M_R1 * omega_R1[:, -1]                      # Mass flowrate per component [kg/h]
-    Ni_f1 = np.divide(Mi_f1, MW)                        # Molar flowrate per component [kmol/h]
-    Ntot_f1 = np.sum(Ni_f1)                             # Molar flowrate [kmol/h]
-    zi_f1 = Ni_f1 / Ntot_f1                             # Inlet Molar fraction to separator
-    MWmix_f1 = np.sum(np.multiply(zi_f1, MW))           # Mixture molecular weight
-
-###################################################################################
-    # SEPARATOR (FLASH) GIVEN T AND P
-
-    T_f1 = 40 + 273.15                                  # Flash Temperature
-    P_f1 = P_R1[-1]*1E5                                 # Flash Pressure [Pa]
-
-    FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01, 0.01, 0.06, 0.16, 0.65, 0.01, 0.12, 0.5])
-
-    root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1, P_f1, Ntot_f1, zi_f1))
-
-    x_f1 = root[0:6]                                                    # Molar Fraction Liquid Phase
-    y_f1 = root[6:12]                                                   # Molar Fraction Gas Phase
-    alfa_f1 = root[12]
-
-    V_f1 = alfa_f1 * Ntot_f1                                              # Molar Flow Gas Phase per component [kmol/h]
-    L_f1 = Ntot_f1 - V_f1                                                 # Molar Flow Liquid Phase per component [kmol/h]
+    for j in range(StepV2):
 
     ################################################################################
-    # RECYCLE
+    # SOLVER FIRST REACTOR
 
-    SR = 0.05                                           # Split ratio
-    F_Rec = V_f1*(1-SR)*y_f1*MW                         # Component mass flow to be recycled [kg/h]
+        Tolerance = 1000
 
-    # New iteration setting
-    M_R1_i = M_in * omega_in + F_Rec             # Mass Flow per component [kg/h]
+        Length2 = Length02 + 0.4*j
+        L2[j] = Length0 + 0.4*j
 
-    Tolerance = np.abs(M_R1 - np.sum(M_R1_i))
+        while Tolerance > 1:
 
-    M_R1 = np.sum(M_R1_i)                          # Mass Flow [kg/s]
-    omegain_R1 = M_R1_i/(M_R1)
+            m_R1 = M_R1 / Nt
 
-    ###############################################################################
-    # PRODUCT
+            zspan = np.array([0, Length1])
+            z1 = np.linspace(0, Length1, 200)
+            m_vap_0 = 0                                                                            # Steam generated
+            y0_R1 = np.concatenate((omegain_R1, [Tin_R1], [m_vap_0], [Pin_R1]))
 
-    Product = L_f1*MW*x_f1                              # Prodct mass flow rate per component [kg/h]
+            sol = solve_ivp(TubularReactor, zspan, y0_R1, t_eval=z1, args=(Epsilon, Dp, Hp, m_R1, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs, omegas))
 
-    STY = M_R1*omega_R1[0,-1]/MW[0]/(z[-1]*Aint*Nt)                     # [Kmol meoh /h m3 reatt]
+            omega_R1 = np.zeros( (6,401) )
+            omega_R1 = sol.y[0:6]                              # y[6] è il metano che rimane invariato
+            T_R1 = sol.y[6] - 273.15
+            mvap = sol.y[7]
+            P_R1 = sol.y[8]
+
+        ###################################################################################
+            # REACTOR OUTLET
+
+            Mi_f1 = M_R1 * omega_R1[:, -1]                      # Mass flowrate per component [kg/h]
+            Ni_f1 = np.divide(Mi_f1, MW)                        # Molar flowrate per component [kmol/h]
+            Ntot_f1 = np.sum(Ni_f1)                             # Molar flowrate [kmol/h]
+            zi_f1 = Ni_f1 / Ntot_f1                             # Inlet Molar fraction to separator
+            MWmix_f1 = np.sum(np.multiply(zi_f1, MW))           # Mixture molecular weight
+
+        ###################################################################################
+            # SEPARATOR (FLASH) GIVEN T AND P
+
+            T_f1 = 40 + 273.15                                  # Flash Temperature
+            P_f1 = P_R1[-1]*1E5                                 # Flash Pressure [Pa]
+
+            FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01, 0.01, 0.06, 0.16, 0.65, 0.01, 0.12, 0.5])
+
+            root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1, P_f1, Ntot_f1, zi_f1))
+
+            x_f1 = root[0:6]                                                    # Molar Fraction Liquid Phase
+            y_f1 = root[6:12]                                                   # Molar Fraction Gas Phase
+            alfa_f1 = root[12]
+
+            V_f1 = alfa_f1 * Ntot_f1                                              # Molar Flow Gas Phase [kmol/h]
+            L_f1 = Ntot_f1 - V_f1                                                 # Molar Flow Liquid Phase [kmol/h]
+
+            ################################################################################
+            ## Second Reactor
+
+            Mi_R2_in = V_f1*y_f1*MW                                             # Mass Flow per component [kg/h]
+            M_R2 = np.sum(Mi_R2_in)                                             # Mass Flow [kg/h]
+            omegain_R2 = Mi_R2_in/M_R2                                          # Mass Fraction
+
+            m_R2 = M_R2 / Nt                                                    # Mass Flow per tube [kg/h]
+
+            zspan = np.array([0, Length2])
+            z2 = np.linspace(0, Length2, 200)
+            m_vap_0 = 0  # Steam generated
+            y0_R2 = np.concatenate((omegain_R2, [Tin_R1], [m_vap_0], [P_R1[-1]]))
+
+            sol2 = solve_ivp(TubularReactor, zspan, y0_R2, t_eval=z2, args=(Epsilon, Dp, Hp, m_R2, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs,
+            omegas))
+
+            omega_R2 = np.zeros((6, 401))
+            omega_R2 = sol2.y[0:6]  # y[6] è il metano che rimane invariato
+            T_R2 = sol2.y[6] - 273.15
+            mvap = sol2.y[7]
+            P_R2 = sol2.y[8]
+
+            Mi_f2 = M_R2 * omega_R2[:, -1]                                      # Mass flowrate per component [kg/h]
+            Ni_f2 = np.divide(Mi_f2, MW)                                        # Molar flowrate per component [kmol/h]
+            Ntot_f2 = np.sum(Ni_f2)                                             # Molar flowrate [kmol/h]
+            zi_f2 = Ni_f2 / Ntot_f2                                             # Inlet Molar fraction to separator
+            MWmix_f2 = np.sum(np.multiply(zi_f2, MW))                           # Mixture molecular weight
+
+            ################################################################################
+            ## Second Separator
+
+            P_f2 = P_R2[-1]*1E5
+            root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1, P_f2, Ntot_f2, zi_f2))
+
+            x_f2 = root[0:6]                                                    # Molar Fraction Liquid Phase
+            y_f2 = root[6:12]                                                   # Molar Fraction Gas Phase
+            alfa_f2 = root[12]
+
+            V_f2 = alfa_f2 * Ntot_f2                                              # Molar Flow Gas Phase [kmol/h]
+            L_f2 = Ntot_f2 - V_f2                                                 # Molar Flow Liquid Phase [kmol/h]
+
+            ################################################################################
+            # RECYCLE
+
+            SR = 0.05                                           # Split ratio
+            F_Rec = V_f2*(1-SR)*y_f2*MW                         # Component mass flow to be recycled [kg/h]
+            F_Purge = V_f2*(SR)*y_f2*MW                         # Component mass flow to be purged
+
+            # New iteration setting
+            M_R1_i = M_in * omega_in + F_Rec             # Mass Flow per component [kg/h]
+
+            Tolerance = np.abs(M_R1 - np.sum(M_R1_i))
+
+            M_R1 = np.sum(M_R1_i)                          # Mass Flow [kg/s]
+            omegain_R1 = M_R1_i/(M_R1)
+
+        ###############################################################################
+        # Post processing
+
+        Product = L_f1*MW*x_f1 + L_f2*x_f2*MW                              # Prodct mass flow rate per component [kg/h]
+
+        SNin[i,j] = (M_R1*omegain_R1[3]/MW[3]-M_R1*omegain_R1[2]/MW[2])/(M_R1*omegain_R1[1]/MW[1]+M_R1*omegain_R1[2]/MW[2])
+        CORin[i,j] = (M_R1*omegain_R1[2]/MW[2])/(M_R1*omegain_R1[1]/MW[1]+M_R1*omegain_R1[2]/MW[2])
+
+        STY[i,j] = (Product[0])/MW[0]/((z1[-1]+z2[-1])*Aint*Nt)                     # [Kmol meoh /h m3 reatt]
+        Conv[i,j] = (M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2]-Product[1]/MW[1]-Product[2]/MW[2]-F_Purge[1]/MW[1]-F_Purge[2]/MW[2])/(M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2])
 
 
-    #print(STY)
+        print(L1[i], "e", L2[j])
 
+df_SNin = pd.DataFrame(SNin)
+df_CORin = pd.DataFrame(CORin)
+Df_STY = pd.DataFrame(STY)
+Df_Conv = pd.DataFrame(Conv)
 
+save_path = r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\Trend Emanuele\STY_Conv_SN_COR vs L1L2\matrici.xlsx"
 
-
-    # Mi_R1 = M_R1 * omegain_R1 * 3600                                            # Mass flowrate per component [kg/h]
-    # Ni_R1 = np.divide(Mi_R1, MW)                                        # Molar flowrate per component [kmol/h]
-    # Ntot_R1 = np.sum(Ni_R1)                                             # Molar flowrate [kmol/h]
-    # zi_R1 = Ni_R1 / Ntot_R1                                             # Inlet Molar fraction to separator
-    # MWmix_R1 = np.sum(np.multiply(zi_R1,MW))                            # Mixture molecular weight
-    # F_R1 = M_R1/MWmix_R1*3600                                                # Inlet Molar flowrate [kmol/h]
-
-
+# Crea un file Excel con due sheet distinti
+with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
+    df_SNin.to_excel(writer, sheet_name='SNin', index=False, header=False)
+    df_CORin.to_excel(writer, sheet_name='CORin', index=False, header=False)
+    Df_STY.to_excel(writer, sheet_name='STY', index=False, header=False)
+    Df_Conv.to_excel(writer, sheet_name='Conv', index=False, header=False)
 
 
 print(M_R1)
-# PRODUCTION
-
+# Diagrams
+# fig, ax1 = plt.subplots(figsize=(10, 6))
+#
+# # Primo asse y (STY)
+# ax1.plot(L, STY, 'b-', label='STY', linewidth=2, marker='o')
+# ax1.set_xlabel('Lenght [m]')
+# ax1.set_ylabel('STY [kmol/hm3]', color='b')
+# ax1.tick_params(axis='y', labelcolor='b')
+#
+# # Secondo asse y (Conv)
+# ax2 = ax1.twinx()
+# ax2.plot(L, Conv, 'r--', label='Conversion', linewidth=2, marker='s')
+# ax2.set_ylabel('Closed Loop Conversion', color='r')
+# ax2.tick_params(axis='y', labelcolor='r')
+#
+# plt.title('Space Time Yield and Conversion')
+# fig.legend(loc='upper right')
+# plt.show()
+#
+# ########################################################################################################################
+#
+# fig, ax1 = plt.subplots(figsize=(10, 6))
+#
+# # Primo asse y (STY)
+# ax1.plot(L, SNin, 'b-', label='SN', linewidth=2, marker='o')
+# ax1.set_xlabel('Lenght [m]')
+# ax1.set_ylabel('Stoichiometric Number', color='b')
+# ax1.tick_params(axis='y', labelcolor='b')
+#
+# # Secondo asse y (Conv)
+# ax2 = ax1.twinx()
+# ax2.plot(L, CORin, 'r--', label='COR', linewidth=2, marker='s')
+# ax2.set_ylabel('Carbon Oxide Ratio', color='r')
+# ax2.tick_params(axis='y', labelcolor='r')
+#
+# plt.title('SN and COR')
+# fig.legend(loc='upper right')
+# plt.show()
+#
