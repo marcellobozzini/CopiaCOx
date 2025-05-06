@@ -46,7 +46,7 @@ def Separator(x, T, Ppa, F, zi):
         Phi_iL = f_iiL / (Ppa * x[0:6])  # fugacity coefficients for each comp. in mixture [Pa]
     except:
         Phi_iL = np.array([0.006, 215, 3.3, 333, 0.0034, 45.097])
-        # print("pausa")
+        #print("pausa")
 
     SRK_MIXG = thermo.eos_mix.SRKMIX(T=np.abs(T), P=Ppa, Tcs=Tcs, Pcs=Pcs, omegas=omegas, zs=x[6:12], only_g=True)
     try:
@@ -243,10 +243,6 @@ def Synthesys(L1,M_in,omega_in,Nt,Tin_R1,Pin_R1,Epsilon, Dp, Hp, Aint, MW, nu, R
 
         M_R1 = M_in
         omegain_R1 = omega_in
-        # try:
-        #     L1 = L1[0]
-        # except:
-        #     L1 = L1
 
         while Tolerance > 20:
 
@@ -278,26 +274,69 @@ def Synthesys(L1,M_in,omega_in,Nt,Tin_R1,Pin_R1,Epsilon, Dp, Hp, Aint, MW, nu, R
 ###################################################################################
 # SEPARATOR (FLASH) GIVEN T AND P
 
-            T_f1 = 40 + 273.15  # Flash Temperature
-            P_f1 = P_R1[-1] * 1E5  # Flash Pressure [Pa]
+            T_f1 = 40 + 273.15                          # Flash Temperature
+            P_f1 = P_R1[-1] * 1E5                       # Flash Pressure [Pa]
 
             FirstGuess_f1 = np.array([0.78, 0.01, 0.05, 0.01, 0.16, 0.01, 0.01, 0.06, 0.16, 0.65, 0.01, 0.12, 0.5])
 
             root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1, P_f1, Ntot_f1, zi_f1))
 
-            x_f1 = root[0:6]  # Molar Fraction Liquid Phase
-            y_f1 = root[6:12]  # Molar Fraction Gas Phase
+            x_f1 = root[0:6]                            # Molar Fraction Liquid Phase
+            y_f1 = root[6:12]                           # Molar Fraction Gas Phase
             alfa_f1 = root[12]
 
-            V_f1 = alfa_f1 * Ntot_f1  # Molar Flow Gas Phase per component [kmol/h]
-            L_f1 = Ntot_f1 - V_f1  # Molar Flow Liquid Phase per component [kmol/h]
+            V_f1 = alfa_f1 * Ntot_f1                    # Molar Flow Gas Phase  [kmol/h]
+            L_f1 = Ntot_f1 - V_f1                       # Molar Flow Liquid Phase [kmol/h]
 
 ################################################################################
+## Second Reactor
+
+            Mi_R2_in = V_f1 * y_f1 * MW                 # Mass Flow per component [kg/h]
+            M_R2 = np.sum(Mi_R2_in)                     # Mass Flow [kg/h]
+            omegain_R2 = Mi_R2_in / M_R2                # Mass Fraction
+
+            m_R2 = M_R2 / Nt  # Mass Flow per tube [kg/h]
+
+            zspan = np.array([0, L1])
+            z2 = np.linspace(0, L1, 401)
+            m_vap_0 = 0  # Steam generated
+            y0_R2 = np.concatenate((omegain_R2, [Tin_R1], [m_vap_0], [P_R1[-1]]))
+
+            sol2 = solve_ivp(TubularReactor, zspan, y0_R2, t_eval=z2,method='LSODA', args=(
+            Epsilon, Dp, Hp, m_R2, Aint, MW, nu, R, DHreact, DynVis_R1, K_gas, dTube, Nt, DHvap, TShell, RhoC, Tcs, Pcs,
+            omegas))
+
+            omega_R2 = np.zeros((6, 401))
+            omega_R2 = sol2.y[0:6]  # y[6] è il metano che rimane invariato
+            T_R2 = sol2.y[6] - 273.15
+            mvap = sol2.y[7]
+            P_R2 = sol2.y[8]
+
+            Mi_f2 = M_R2 * omega_R2[:, -1]  # Mass flowrate per component [kg/h]
+            Ni_f2 = np.divide(Mi_f2, MW)  # Molar flowrate per component [kmol/h]
+            Ntot_f2 = np.sum(Ni_f2)  # Molar flowrate [kmol/h]
+            zi_f2 = Ni_f2 / Ntot_f2  # Inlet Molar fraction to separator
+            MWmix_f2 = np.sum(np.multiply(zi_f2, MW))  # Mixture molecular weight
+
+################################################################################
+## Second Separator
+
+            P_f2 = P_R2[-1] * 1E5
+            root = fsolve(Separator, x0=FirstGuess_f1, args=(T_f1, P_f2, Ntot_f2, zi_f2))
+
+            x_f2 = root[0:6]                                            # Molar Fraction Liquid Phase
+            y_f2 = root[6:12]                                           # Molar Fraction Gas Phase
+            alfa_f2 = root[12]
+
+            V_f2 = alfa_f2 * Ntot_f2                                    # Molar Flow Gas Phase [kmol/h]
+            L_f2 = Ntot_f2 - V_f2                                       # Molar Flow Liquid Phase [kmol/h]
+
+            ################################################################################
 # RECYCLE
 
             SR = 0.05  # Split ratio
-            F_Rec = V_f1 * (1 - SR) * y_f1 * MW  # Component mass flow to be recycled [kg/h]
-            F_Purge = V_f1 * (SR) * y_f1 * MW  # Component mass flow to be purged
+            F_Rec = V_f2 * (1 - SR) * y_f2 * MW  # Component mass flow to be recycled [kg/h]
+            F_Purge = V_f2 * (SR) * y_f2 * MW  # Component mass flow to be purged
 
             # New iteration setting
             M_R1_i = M_in * omega_in + F_Rec  # Mass Flow per component [kg/h]
@@ -308,15 +347,6 @@ def Synthesys(L1,M_in,omega_in,Nt,Tin_R1,Pin_R1,Epsilon, Dp, Hp, Aint, MW, nu, R
 
             Tolerance = np.abs(M_R1 - np.sum(M_R1_i))
 
-            M_R1_i = M_in * omega_in + F_Rec
-
-            # if Tolerance >500:
-            #     M_R1_i = M_in * omega_in + F_Rec
-            # elif Tolerance<20:
-            #     M_R1_i = M_in * omega_in + F_Rec
-            # else:
-            #     M_R1_i = M_in * omega_in + F_Rec * 2
-
             M_R1 = np.sum(M_R1_i)  # Mass Flow [kg/s]
             omegain_R1 = M_R1_i / (M_R1)
             print(M_R1, 'e', Tolerance)
@@ -324,13 +354,14 @@ def Synthesys(L1,M_in,omega_in,Nt,Tin_R1,Pin_R1,Epsilon, Dp, Hp, Aint, MW, nu, R
 ###############################################################################
 # Post processing
 
-        Product = L_f1 * MW * x_f1  # Prodct mass flow rate per component [kg/h]
+        Product = L_f1*MW*x_f1 + L_f2*x_f2*MW                                   # Prodct mass flow rate per component [kg/h]
 
         # SNin[i] = (M_R1*omegain_R1[3]/MW[3]-M_R1*omegain_R1[2]/MW[2])/(M_R1*omegain_R1[1]/MW[1]+M_R1*omegain_R1[2]/MW[2])
         # CORin[i] = (M_R1*omegain_R1[2]/MW[2])/(M_R1*omegain_R1[1]/MW[1]+M_R1*omegain_R1[2]/MW[2])
 
-        STY = Product[0]/MW[0]/(z[-1]*Aint*Nt)                     # [Kmol meoh /h m3 reatt]
-        Conv = (M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2]-Product[1]/MW[1]-Product[2]/MW[2]-F_Purge[1]/MW[1]-F_Purge[2]/MW[2])/(M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2])
+        STY = Product[0]/MW[0]/((z[-1]+z2[-1])*Aint*Nt)                     # [Kmol meoh /h m3 reatt]
+        Conv2 = (M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2]-Product[1]/MW[1]-Product[2]/MW[2]-F_Purge[1]/MW[1]-F_Purge[2]/MW[2])/(M_in*omega_in[1]/MW[1]+M_in*omega_in[2]/MW[2])
+        Conv = (M_in * omega_in[1] / MW[1] + M_in * omega_in[2] / MW[2] - Product[1] / MW[1] - Product[2] / MW[2] - F_Purge[1] / MW[1] - F_Purge[2] / MW[2]) / (M_in * omega_in[1] / MW[1] + M_in * omega_in[2] / MW[2])
         print(L1, 'e', Conv)
         return Conv
 
@@ -350,7 +381,7 @@ omegas = np.array([0.559, 0.049, 0.225, -0.22, 0.344, 0.01])
 
 Nt = 540                                                                             # Number of tubes
 dTube = 4.272e-2                                                                    # Tube diameter [m], 1.5in
-Length = 10                                                                               # Length of the reactor [m]
+Length = 1.1                                                                               # Length of the reactor [m]
 
 Epsilon = 0.387                                                                     # Void Fraction
 RhoC = 1170                                                                         # Catalyst density [kg/m3]
@@ -363,8 +394,8 @@ TShell = 250 + 273.15                                                           
 
 # Input Streams Definition
 
-N_in = 250                                                                         # Input Mass Flowrate [kmol/h]
-SN_0 = 3.0                                                                              # Inlet Stoichiometric number
+N_in = 250                                                                         # Input Molar Flowrate [kmol/h]
+SN_0 = 1.9                                                                              # Inlet Stoichiometric number
 COR_0 = 0.01                                                                           # Inlet Carbon Oxide Ratio
 # FirstGuess_in = np.array([0.2, 0.2, 0.6])
 # root = fsolve(GetMolarFraction, x0=FirstGuess_in, args=(SN,COR))
@@ -449,7 +480,7 @@ for i in range(StepSN):
             Lmini = Length
         else:
             try:
-                Lmini = Lmin[i, j - 1] - 0.5
+                Lmini = Lmin[i, j - 1] - 0.2
             except:
                 Lmini = Lmin[i - 1, j]
 
@@ -462,7 +493,7 @@ for i in range(StepSN):
                 if j>0 and k==0:
 
                     if Conv[i, j] > Conv[i, j - 1]:
-                        Lmini = Lmini - 0.5
+                        Lmini = Lmini - 0.2
 
                     else:
                         Lmin[i, j] = Lmini
@@ -483,7 +514,7 @@ for i in range(StepSN):
                 Lmin[i,j] = Lmini
                 break
 
-        print('SN pari a', SN[i], '\n','COR pari a', COR[j], '\n','Lmin pari a', Lmin[i,j], '\n','Conv pari a', Conv[i,j], '\n')
+        #print('SN pari a', SN[i], '\n','COR pari a', COR[j], '\n','Lmin pari a', Lmin[i,j], '\n','Conv pari a', Conv[i,j], '\n')
 
 
 
@@ -497,9 +528,10 @@ df_Lmin = pd.DataFrame(Lmin)
 df_Conv = pd.DataFrame(Conv)
 df_Min = pd.DataFrame(M_in)
 
-save_path = r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\Trend Emanuele\Lmin vs SN_COR\ConvMin\matrici.xlsx"
+save_path = r"C:\Users\mbozzini\OneDrive - Politecnico di Milano\Desktop\PhD\Articoli\2024_01_Articolo1\Trend Emanuele\L1L2min vs SN_COR\ConvMin\matrici.xlsx"
 
 with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
+    df_Min.to_excel(writer, sheet_name='M_in', index=False, header=False)
     df_SN.to_excel(writer, sheet_name='SN', index=False, header=False)
     df_COR.to_excel(writer, sheet_name='COR', index=False, header=False)
     df_Lmin.to_excel(writer, sheet_name='Lmin', index=False, header=False)
